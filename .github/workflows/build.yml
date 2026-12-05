@@ -41,12 +41,56 @@ jobs:
           cp -r vendor/samsung ~/eclair/vendor/
           bash scripts/patches.sh ~/eclair
 
+      - name: Write a known-good BoardConfig.mk (ignores the repo copy)
+        run: |
+          echo "Repo copy, first line, as raw characters:"
+          head -n 1 ~/eclair/vendor/samsung/s6102/BoardConfig.mk | od -c | head -n 3
+          cat > ~/eclair/vendor/samsung/s6102/BoardConfig.mk <<'EOF'
+          # BoardConfig.mk - Samsung Galaxy Y Duos (GT-S6102) / Android 2.1 Eclair
+          # Written by the workflow. Never put a "# comment" at the end of a
+          # value line: the spaces before the # become part of the value.
+
+          # BCM21553 is ARMv6; Eclair has no armv6 variant, armv5te runs on it.
+          TARGET_ARCH_VARIANT := armv5te
+          TARGET_CPU_ABI := armeabi
+          TARGET_BOARD_PLATFORM := bcm21553
+
+          # Kernel is built separately and flashed with Odin.
+          TARGET_NO_BOOTLOADER := true
+          TARGET_NO_KERNEL := true
+          TARGET_NO_RADIOIMAGE := true
+          TARGET_USERIMAGES_USE_EXT2 := false
+
+          # Stubs for first boot: fake audio, fake camera, no bluetooth.
+          BOARD_USES_GENERIC_AUDIO := true
+          USE_CAMERA_STUB := true
+          BOARD_HAVE_BLUETOOTH := false
+          EOF
+          echo "Written. Start of new file:"
+          head -n 3 ~/eclair/vendor/samsung/s6102/BoardConfig.mk
+
       - name: Build inside Ubuntu 12.04 (the era Eclair expects)
         run: |
           docker run --rm \
             -v ~/eclair:/src \
             -v "$GITHUB_WORKSPACE/scripts":/scripts \
             ubuntu:12.04 bash /scripts/build-in-container.sh
+
+      - name: Show errors on the Summary page
+        if: always()
+        run: |
+          {
+            echo "## Build result"
+            if [ -f ~/eclair/build.log ]; then
+              echo '```'
+              sed -n '/ERROR SUMMARY/,$p' ~/eclair/build.log | head -n 60
+              echo '--- last 25 lines of build log ---'
+              tail -n 25 ~/eclair/build.log
+              echo '```'
+            else
+              echo "No build log: it failed before compiling. Check the red step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build log (always, so you can see errors)
         if: always()
