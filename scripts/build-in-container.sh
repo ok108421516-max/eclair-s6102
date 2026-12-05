@@ -27,6 +27,15 @@ export TARGET_BUILD_TYPE=release
 
 echo "Building with $(nproc) cores..."
 set +e
-make -j"$(nproc)" 2>&1 | tee /src/build.log
+# -k = keep going after an error, so one run shows ALL the errors
+# instead of stopping at the first one.
+make -k -j"$(nproc)" 2>&1 | tee /src/build.log
 status=${PIPESTATUS[0]}
+
+# Put a short error summary at the end of the log
+{
+  echo
+  echo "================ ERROR SUMMARY ================"
+  grep -n -E "error:|\*\*\* |Error [0-9]" /src/build.log | grep -v "Waiting for unfinished" | head -60
+} >> /src/build.log
 exit $status
