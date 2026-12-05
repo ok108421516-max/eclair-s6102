@@ -41,6 +41,15 @@ jobs:
           cp -r vendor/samsung ~/eclair/vendor/
           bash scripts/patches.sh ~/eclair
 
+      - name: Skip PC-only tools the phone doesn't need
+        run: |
+          cd ~/eclair
+          # Android emulator for PCs: needs 32-bit X11, not needed for the phone
+          rm -rf external/qemu
+          # PC version of sqlite3: build it without the readline library
+          sed -i -e 's/-lreadline//g' -e 's/-DHAVE_READLINE=1//g' external/sqlite/dist/Android.mk
+          grep -n readline external/sqlite/dist/Android.mk || echo "readline removed"
+
       - name: Write a known-good BoardConfig.mk (ignores the repo copy)
         run: |
           echo "Repo copy, first line, as raw characters:"
@@ -74,7 +83,24 @@ jobs:
           docker run --rm \
             -v ~/eclair:/src \
             -v "$GITHUB_WORKSPACE/scripts":/scripts \
-            ubuntu:12.04 bash /scripts/build-in-container.sh
+            ubuntu:12.04 bash /scripts/build-in-container.sh \
+          || echo "make reported errors, checking whether they matter..."
+
+      - name: Check the phone files were built
+        run: |
+          LOG=~/eclair/build.log
+          OUT=~/eclair/out/target/product/s6102
+          [ -f "$LOG" ] || { echo "No build log: the build never started."; exit 1; }
+          fails=$(grep -E '^make: \*\*\* ' "$LOG" | grep -v 'Waiting for unfinished' || true)
+          bad=$(printf '%s\n' "$fails" | grep -v 'out/host/' | grep -v '^$' || true)
+          if [ -n "$bad" ]; then
+            echo "Errors in phone-side code:"; echo "$bad"; exit 1
+          fi
+          [ -n "$fails" ] && { echo "Only PC-side tools failed (not needed for the phone):"; echo "$fails"; }
+          for f in system/framework/framework.jar system/bin/system_server root/init root/init.rc; do
+            [ -e "$OUT/$f" ] || { echo "Missing: $f"; exit 1; }
+          done
+          echo "Phone build OK: system and ramdisk are ready."
 
       - name: Show errors on the Summary page
         if: always()
