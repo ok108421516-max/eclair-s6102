@@ -1,0 +1,69 @@
+name: Build Eclair for GT-S6102
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vendor/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Get this repo (device tree + scripts)
+        uses: actions/checkout@v4
+
+      - name: Free up disk space on the build machine
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Download Eclair source (android-2.1_r2.1p2)
+        run: |
+          mkdir -p ~/bin ~/eclair
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod +x ~/bin/repo
+          git config --global user.name  "eclair-builder"
+          git config --global user.email "eclair-builder@users.noreply.github.com"
+          git config --global color.ui false
+          cd ~/eclair
+          ~/bin/repo init -u https://android.googlesource.com/platform/manifest \
+                          -b android-2.1_r2.1p2 --depth=1
+          ~/bin/repo sync -c -j8 --no-tags --no-clone-bundle
+
+      - name: Add device tree and apply build fixes
+        run: |
+          cp -r vendor/samsung ~/eclair/vendor/
+          bash scripts/patches.sh ~/eclair
+
+      - name: Build inside Ubuntu 12.04 (the era Eclair expects)
+        run: |
+          docker run --rm \
+            -v ~/eclair:/src \
+            -v "$GITHUB_WORKSPACE/scripts":/scripts \
+            ubuntu:12.04 bash /scripts/build-in-container.sh
+
+      - name: Upload build log (always, so you can see errors)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ~/eclair/build.log
+          if-no-files-found: ignore
+
+      - name: Upload the ramdisk (goes into the kernel)
+        uses: actions/upload-artifact@v4
+        with:
+          name: eclair-ramdisk-root
+          path: ~/eclair/out/target/product/s6102/root/
+
+      - name: Upload /system (goes onto the phone)
+        uses: actions/upload-artifact@v4
+        with:
+          name: eclair-system
+          path: ~/eclair/out/target/product/s6102/system/
