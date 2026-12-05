@@ -1,6 +1,9 @@
-# BoardConfig.mk - Samsung Galaxy Y Duos (GT-S6102) / Android 2.1 Eclair
+\# BoardConfig.mk - Samsung Galaxy Y Duos (GT-S6102) / Android 2.1 Eclair
 # Bring-up config: everything risky is stubbed so the first goal is
 # "boots to launcher with adb". Re-enable pieces one at a time.
+#
+# NOTE: never put a "# comment" at the end of a value line in make files.
+# The spaces before the # become part of the value and break checks.
 
 # --- CPU -------------------------------------------------------------
 # BCM21553 is ARMv6, but Eclair has no armv6 arch variant.
@@ -16,13 +19,15 @@ TARGET_NO_BOOTLOADER := true
 TARGET_NO_KERNEL := true
 TARGET_NO_RADIOIMAGE := true
 
-# Eclair can only make yaffs2 images; the phone's FSR/STL partitions
-# need ext4 (or RFS). We ship /system as a recovery zip instead.
+# Eclair can only make yaffs2 images; the phone needs ext4.
+# We copy /system over by hand instead.
 TARGET_USERIMAGES_USE_EXT2 := false
 
 # --- Hardware stubs for first boot -----------------------------------
-BOARD_USES_GENERIC_AUDIO := true     # fake audio HAL, no sound but no crash
-USE_CAMERA_STUB := true              # fake camera
+# Fake audio HAL: no sound, but no crash
+BOARD_USES_GENERIC_AUDIO := true
+# Fake camera
+USE_CAMERA_STUB := true
 BOARD_HAVE_BLUETOOTH := false
 # No GLES blobs: SurfaceFlinger falls back to pixelflinger (software)
 
